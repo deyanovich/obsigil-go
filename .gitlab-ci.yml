@@ -1,0 +1,26 @@
+# CI for obsigil-go. Runs on the authoritative GitLab project;
+# public mirrors are inert (no CI runs there).
+image: golang:1.26
+
+# Run on pushes to master and on merge requests (avoids duplicate
+# branch+MR pipelines).
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "master"'
+
+stages:
+  - check
+  - test
+
+fmt-vet:
+  stage: check
+  script:
+    - test -z "$(gofmt -l .)" || { echo "gofmt needed on:"; gofmt -l .; exit 1; }
+    - go vet ./...
+
+test:
+  stage: test
+  script:
+    - go build ./...
+    - go test ./...
