@@ -26,14 +26,48 @@ func mustHex(s string) []byte {
 	return b
 }
 
-// GenerateKey returns a fresh 64-byte mandate key from the platform
-// CSPRNG (the key material of the Algorithm registry, spec §6.1).
-func GenerateKey() ([]byte, error) {
+// GenerateKey returns a fresh mandate key as its canonical text form: 128
+// lowercase hex digits (the Key format, spec §6.2) — the form to store as a
+// secret (an environment variable) and pass as MintInput.MandateKey.
+// GenerateKeyBytes is the raw-64-byte alternative.
+func GenerateKey() (string, error) {
+	k, err := GenerateKeyBytes()
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(k), nil
+}
+
+// GenerateKeyBytes returns a fresh 64-byte mandate key from the platform
+// CSPRNG (the Key format, spec §6.2) — the raw-octet alternative to
+// GenerateKey.
+func GenerateKeyBytes() ([]byte, error) {
 	k := make([]byte, 64)
 	if _, err := rand.Read(k); err != nil {
 		return nil, err
 	}
 	return k, nil
+}
+
+// keyFromHex decodes a canonical mandate-key hex string: exactly 128 lowercase
+// hex digits (the Key format, spec §6.2). Uppercase is rejected, not
+// lowercased, and the key material is the decoded bytes, not the hex
+// characters. A malformed key is a configuration error, distinct from a token
+// rejection.
+func keyFromHex(s string) ([]byte, error) {
+	if len(s) != 128 || !isLowerHex(s) {
+		return nil, errors.New("obsigil: mandate key must be 128 lowercase hexadecimal digits")
+	}
+	return hex.DecodeString(s)
+}
+
+func isLowerHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // assertMandateKey rejects a key that cannot be a mandate key: wrong length,

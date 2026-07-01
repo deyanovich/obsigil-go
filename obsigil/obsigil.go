@@ -3,17 +3,17 @@
 // authenticated, deterministically-sealed ciphertext (AES-SIV or
 // AES-GCM-SIV) in compact text.
 //
-//	key, _ := obsigil.GenerateKey()
+//	key, _ := obsigil.GenerateKey()                                    // 128-char hex
 //	token, _ := obsigil.Mint(obsigil.MintInput{
 //	    Clauses:    map[string]any{"role": "admin"},
-//	    MandateKey: key,
+//	    MandateKey: key,                                               // hex (or MandateKeyBytes)
 //	    Exp:        4_000_000_000,
 //	    Aud:        []string{"api"},
 //	    Manifest:   &obsigil.ManifestSpec{Iss: "auth.example"},
 //	})
 //	claims, _ := obsigil.Claims(token)                                  // advisory
 //	clauses, err := obsigil.Clauses(token, obsigil.VerifyPolicy{        // authoritative
-//	    Keys: [][]byte{key}, Audience: "api"})
+//	    Keys: []string{key}, Audience: "api"})
 //
 // Both the verified mandate clauses and the opened manifest claims are
 // returned as a bare map[string]any: reserved fields surface under their

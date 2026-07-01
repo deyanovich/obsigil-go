@@ -19,7 +19,7 @@ func TestConformanceClausesAndClaims(t *testing.T) {
 			if a, ok := fields["aud"].([]any); ok && len(a) > 0 {
 				aud = a[0].(string)
 			}
-			clauses, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 1_000_000_000, Audience: aud})
+			clauses, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 1_000_000_000, Audience: aud})
 			if err != nil {
 				t.Errorf("clauses %v: %v", md["octets"], err)
 				continue
@@ -86,7 +86,7 @@ func TestConformanceNegatives(t *testing.T) {
 		if l, ok := v["leeway"].(float64); ok {
 			leeway = int64(l)
 		}
-		if _, err := Clauses(token, VerifyPolicy{Keys: [][]byte{key}, Now: now, Audience: aud, LeewaySeconds: leeway}); err == nil {
+		if _, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{key}, Now: now, Audience: aud, LeewaySeconds: leeway}); err == nil {
 			t.Errorf("should reject (%s): %v", op, v["reason"])
 		}
 	}

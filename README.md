@@ -22,11 +22,11 @@ go get obsigil.org/go
 ```go
 import "obsigil.org/go/obsigil"
 
-key, _ := obsigil.GenerateKey()                  // 64 CSPRNG bytes
+key, _ := obsigil.GenerateKey()                  // 128-char hex, store as a secret
 
 token, _ := obsigil.Mint(obsigil.MintInput{
     Clauses:    map[string]any{"role": "admin"}, // opaque application data
-    MandateKey: key,
+    MandateKey: key,                             // hex (or MandateKeyBytes for raw bytes)
     Exp:        4_000_000_000,
     Aud:        []string{"api"},
     Sub:        "u42",
@@ -39,7 +39,7 @@ header, _ := obsigil.AuthorizationHeader(token)  // "Bearer .0…" — send this
 
 // Backend (authoritative):
 clauses, err := obsigil.Clauses(token, obsigil.VerifyPolicy{
-    Keys: [][]byte{key}, Audience: "api"})       // (map[string]any, error)
+    Keys: []string{key}, Audience: "api"})       // (map[string]any, error)
 role, _ := clauses["role"].(string)
 exp, _ := obsigil.Exp(clauses)                   // typed reserved-field accessor
 ```
@@ -105,7 +105,8 @@ debugging only, never authorization:
 
 ### Keys & UUIDs
 
-- **`GenerateKey`**, **`GenerateUUIDv7`**, **`IsUUIDv7`**,
+- **`GenerateKey`** (128-char hex) / **`GenerateKeyBytes`** (64 raw
+  bytes), **`GenerateUUIDv7`**, **`IsUUIDv7`**,
   **`UUIDv7Time`**, **`ManifestKey`**.
 
 ## Conformance

@@ -6,7 +6,10 @@ package obsigil
 // VerifyPolicy.OnReject for internal logging only (the uniform-failure rule
 // of the Security Considerations, spec §16.6).
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // Reason is the internal cause of a rejection — for server-side logging via
 // VerifyPolicy.OnReject ONLY. A verifier MUST NOT signal why a token was
@@ -48,12 +51,15 @@ type Error struct{ reason Reason }
 func (e *Error) Error() string  { return "obsigil: token rejected" }
 func (e *Error) Reason() Reason { return e.reason }
 
-// VerifyPolicy configures verification. Keys are candidate mandate keys,
-// tried in order (trial decryption, the key-selection rule of the Security
-// Considerations, §16.5). Now is seconds since the epoch;
-// 0 means use the current time.
+// VerifyPolicy configures verification. Keys are candidate mandate keys as
+// canonical hex strings (the default form, the Key format §6.2); KeysBytes are
+// candidate keys as raw bytes (the alternative). The candidate set is their
+// union, tried in order (trial decryption, the key-selection rule of the
+// Security Considerations, §16.5). Now is seconds since the epoch; 0 means use
+// the current time.
 type VerifyPolicy struct {
-	Keys          [][]byte
+	Keys          []string
+	KeysBytes     [][]byte
 	Audience      string
 	LeewaySeconds int64
 	Now           int64
@@ -64,16 +70,33 @@ type VerifyPolicy struct {
 	OnReject        func(Reason)
 }
 
-// validateKeys rejects any candidate that cannot be a mandate key (wrong
-// length or the public manifest key). A configuration error — descriptive,
-// not the uniform token rejection. Shared by every mandate-side read.
-func validateKeys(keys [][]byte) error {
-	for _, k := range keys {
-		if err := assertMandateKey(k); err != nil {
-			return err
+// resolveKeys builds the candidate mandate-key list from the policy: each hex
+// string in Keys (the default form, the Key format §6.2) decoded, plus each raw
+// key in KeysBytes (the alternative). Every candidate is validated; a malformed
+// key is a configuration error — descriptive, not the uniform token rejection.
+// At least one candidate is required. Shared by every mandate-side read.
+func resolveKeys(p VerifyPolicy) ([][]byte, error) {
+	keys := make([][]byte, 0, len(p.Keys)+len(p.KeysBytes))
+	for _, h := range p.Keys {
+		k, err := keyFromHex(h)
+		if err != nil {
+			return nil, err
 		}
+		if err := assertMandateKey(k); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
 	}
-	return nil
+	for _, k := range p.KeysBytes {
+		if err := assertMandateKey(k); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("obsigil: at least one mandate key is required")
+	}
+	return keys, nil
 }
 
 // Clauses verifies a token's mandate and returns its clauses, or a uniform
@@ -85,10 +108,11 @@ func validateKeys(keys [][]byte) error {
 // logging only — never the bearer (the uniform-failure rule of the Security
 // Considerations, spec §16.6).
 func Clauses(token string, policy VerifyPolicy) (map[string]any, error) {
-	if err := validateKeys(policy.Keys); err != nil {
+	keys, err := resolveKeys(policy)
+	if err != nil {
 		return nil, err // configuration error — descriptive, not uniform
 	}
-	clauses, reason := verifyInner(token, policy)
+	clauses, reason := verifyInner(token, keys, policy)
 	if reason == "" {
 		return clauses, nil
 	}
@@ -107,10 +131,11 @@ func Clauses(token string, policy VerifyPolicy) (map[string]any, error) {
 // policy.Keys. For inspection and debugging; never trust its output for
 // authorization.
 func ClausesUnchecked(token string, policy VerifyPolicy) (map[string]any, error) {
-	if err := validateKeys(policy.Keys); err != nil {
+	keys, err := resolveKeys(policy)
+	if err != nil {
 		return nil, err
 	}
-	plain, reason := authenticateMandate(token, policy)
+	plain, reason := authenticateMandate(token, keys, policy)
 	var fields map[string]any
 	if reason == "" {
 		fields, reason = decodeMandate(plain)
@@ -129,10 +154,11 @@ func ClausesUnchecked(token string, policy VerifyPolicy) (map[string]any, error)
 // rejects only a malformed token, an unsupported algorithm, an oversize half,
 // or a wrong key (authentication failure). Uses only policy.Keys.
 func MandatePlaintext(token string, policy VerifyPolicy) ([]byte, error) {
-	if err := validateKeys(policy.Keys); err != nil {
+	keys, err := resolveKeys(policy)
+	if err != nil {
 		return nil, err
 	}
-	plain, reason := authenticateMandate(token, policy)
+	plain, reason := authenticateMandate(token, keys, policy)
 	if reason == "" {
 		return plain, nil
 	}
@@ -145,7 +171,7 @@ func MandatePlaintext(token string, policy VerifyPolicy) ([]byte, error) {
 // authenticateMandate parses, bounds, and trial-decrypts a token's mandate
 // half, returning its raw plaintext octets (no CBOR decode, no policy check).
 // Shared by Clauses and the diagnostic reads.
-func authenticateMandate(token string, p VerifyPolicy) ([]byte, Reason) {
+func authenticateMandate(token string, keys [][]byte, p VerifyPolicy) ([]byte, Reason) {
 	parsed, parseReason := parseToken(token)
 	if parseReason != "" {
 		return nil, ReasonMalformed
@@ -173,7 +199,7 @@ func authenticateMandate(token string, p VerifyPolicy) ([]byte, Reason) {
 	if !ok || len(sealed) < minHalfBytes || int64(len(sealed)) > maxLen {
 		return nil, ReasonMalformed
 	}
-	for _, k := range p.Keys {
+	for _, k := range keys {
 		if pt, okOpen := open(sealed, k, alg); okOpen {
 			return pt, ""
 		}
@@ -181,8 +207,8 @@ func authenticateMandate(token string, p VerifyPolicy) ([]byte, Reason) {
 	return nil, ReasonAuthFailed
 }
 
-func verifyInner(token string, p VerifyPolicy) (map[string]any, Reason) {
-	plain, reason := authenticateMandate(token, p)
+func verifyInner(token string, keys [][]byte, p VerifyPolicy) (map[string]any, Reason) {
+	plain, reason := authenticateMandate(token, keys, p)
 	if reason != "" {
 		return nil, reason
 	}

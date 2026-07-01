@@ -45,7 +45,7 @@ func verifyReason(t *testing.T, token string, want Reason) {
 	t.Helper()
 	var got Reason
 	_, err := Clauses(token, VerifyPolicy{
-		Keys: [][]byte{testMandateKey}, Now: 1_000_000_000,
+		KeysBytes: [][]byte{testMandateKey}, Now: 1_000_000_000,
 		OnReject: func(r Reason) { got = r },
 	})
 	if err == nil {
@@ -59,7 +59,7 @@ func verifyReason(t *testing.T, token string, want Reason) {
 
 func TestSerialCanonicalDeterministic(t *testing.T) {
 	tid := "019ed29a-378d-72f0-b462-4929cd2bfcad"
-	in := MintInput{Clauses: map[string]any{"role": "admin", "n": 7}, MandateKey: testMandateKey, Exp: 4_000_000_000, Aud: []string{"api", "billing"}, Tid: tid}
+	in := MintInput{Clauses: map[string]any{"role": "admin", "n": 7}, MandateKeyBytes: testMandateKey, Exp: 4_000_000_000, Aud: []string{"api", "billing"}, Tid: tid}
 	a, _ := Mint(in)
 	b, _ := Mint(in)
 	if a != b {
@@ -68,8 +68,8 @@ func TestSerialCanonicalDeterministic(t *testing.T) {
 }
 
 func TestSerialMintGeneratesTid(t *testing.T) {
-	token, _ := Mint(MintInput{Clauses: map[string]any{}, MandateKey: testMandateKey, Exp: 4_000_000_000})
-	clauses, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 1_000_000_000})
+	token, _ := Mint(MintInput{Clauses: map[string]any{}, MandateKeyBytes: testMandateKey, Exp: 4_000_000_000})
+	clauses, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 1_000_000_000})
 	if err != nil || !IsUUIDv7(clauses["tid"].(string)) {
 		t.Errorf("mint should generate a UUIDv7 tid: %v %v", clauses["tid"], err)
 	}
@@ -118,17 +118,17 @@ func TestSerialAcceptsShortestFloat16(t *testing.T) {
 	scoreE := []byte{0x65, 's', 'c', 'o', 'r', 'e', 0xf9, 0x3e, 0x00}
 	m := append([]byte{0xa3}, append(append(tidE, expE...), scoreE...)...)
 	token := craftMandate(t, m)
-	if _, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 1_000_000_000}); err != nil {
+	if _, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 1_000_000_000}); err != nil {
 		t.Errorf("shortest-float16 input must verify (interop with Rust): %v", err)
 	}
 }
 
 func TestSerialFloatAppRoundTrips(t *testing.T) {
-	token, err := Mint(MintInput{Clauses: map[string]any{"score": 1.5}, MandateKey: testMandateKey, Exp: 4_000_000_000})
+	token, err := Mint(MintInput{Clauses: map[string]any{"score": 1.5}, MandateKeyBytes: testMandateKey, Exp: 4_000_000_000})
 	if err != nil {
 		t.Fatal(err)
 	}
-	clauses, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 1_000_000_000})
+	clauses, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 1_000_000_000})
 	if err != nil || clauses["score"] != 1.5 {
 		t.Errorf("float app value should round-trip: %v score=%v", err, clauses["score"])
 	}
@@ -146,7 +146,7 @@ func TestSerialReservedTidWinsDeterministically(t *testing.T) {
 	})
 	token := craftMandate(t, m)
 	for i := 0; i < 50; i++ {
-		clauses, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 1_000_000_000})
+		clauses, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 1_000_000_000})
 		if err != nil {
 			t.Fatalf("reserved tid must win deterministically: %v", err)
 		}
@@ -161,23 +161,23 @@ func TestVerifyMaxDecodedSize(t *testing.T) {
 	for i := range blob {
 		blob[i] = 'x'
 	}
-	token, _ := Mint(MintInput{Clauses: map[string]any{"blob": string(blob)}, MandateKey: testMandateKey, Exp: 4_000_000_000})
-	if _, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 1_000_000_000}); err == nil {
+	token, _ := Mint(MintInput{Clauses: map[string]any{"blob": string(blob)}, MandateKeyBytes: testMandateKey, Exp: 4_000_000_000})
+	if _, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 1_000_000_000}); err == nil {
 		t.Error("oversize half should be rejected under the default cap")
 	}
-	if _, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 1_000_000_000, MaxDecodedBytes: 1 << 20}); err != nil {
+	if _, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 1_000_000_000, MaxDecodedBytes: 1 << 20}); err != nil {
 		t.Errorf("a raised cap should admit the same token: %v", err)
 	}
 }
 
 func TestVerifyLeewayClamp(t *testing.T) {
-	token, _ := Mint(MintInput{Clauses: map[string]any{}, MandateKey: testMandateKey, Exp: 1000})
+	token, _ := Mint(MintInput{Clauses: map[string]any{}, MandateKeyBytes: testMandateKey, Exp: 1000})
 	// Far past exp; an over-large leeway must be clamped, not resurrect it.
-	if _, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 2_000_000_000, LeewaySeconds: 9_999_999_999}); err == nil {
+	if _, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 2_000_000_000, LeewaySeconds: 9_999_999_999}); err == nil {
 		t.Error("excessive leeway must not extend exp")
 	}
 	// Within the cap, leeway applies (exp 1000 + 60 > now 1030).
-	if _, err := Clauses(token, VerifyPolicy{Keys: [][]byte{testMandateKey}, Now: 1030, LeewaySeconds: 60}); err != nil {
+	if _, err := Clauses(token, VerifyPolicy{KeysBytes: [][]byte{testMandateKey}, Now: 1030, LeewaySeconds: 60}); err != nil {
 		t.Errorf("leeway within the cap should apply: %v", err)
 	}
 }
@@ -193,7 +193,7 @@ func TestSerialRejectsNaN(t *testing.T) {
 	})
 	verifyReason(t, craftMandate(t, m), ReasonNonCanonical)
 
-	if _, err := Mint(MintInput{Clauses: map[string]any{"score": math.NaN()}, MandateKey: testMandateKey, Exp: 4_000_000_000}); err == nil {
+	if _, err := Mint(MintInput{Clauses: map[string]any{"score": math.NaN()}, MandateKeyBytes: testMandateKey, Exp: 4_000_000_000}); err == nil {
 		t.Error("mint should reject a NaN application clause")
 	}
 }

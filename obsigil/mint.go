@@ -9,17 +9,23 @@ import "errors"
 // reserved names there are ignored — set reserved fields via the dedicated
 // fields. Tid defaults to a fresh UUIDv7. Alg defaults to "0" (AES-SIV) and
 // Encoding to "b64". Both halves are encoded as canonical CBOR (the Serialization section, spec §7).
+//
+// Supply the mandate key as MandateKey — its canonical hex form, 128 lowercase
+// hex digits (the Key format, spec §6.2), the form read from a secret
+// environment variable — or as MandateKeyBytes, the 64 raw bytes. Set exactly
+// one.
 type MintInput struct {
-	Clauses    map[string]any
-	MandateKey []byte
-	Exp        int64
-	Tid        string
-	Aud        []string
-	Sub        string
-	Iss        string
-	Alg        string
-	Encoding   string
-	Manifest   *ManifestSpec
+	Clauses         map[string]any
+	MandateKey      string
+	MandateKeyBytes []byte
+	Exp             int64
+	Tid             string
+	Aud             []string
+	Sub             string
+	Iss             string
+	Alg             string
+	Encoding        string
+	Manifest        *ManifestSpec
 }
 
 // ManifestSpec is an optional public manifest half (keyless). Exp 0 means
@@ -31,9 +37,37 @@ type ManifestSpec struct {
 	Alg    string
 }
 
+// resolveMandateKey turns the input's mandate key into its 64 bytes, accepting
+// the canonical hex string (MandateKey, the default) or raw bytes
+// (MandateKeyBytes). Exactly one must be set. A malformed key is a
+// configuration error, descriptive and distinct from a token rejection.
+func resolveMandateKey(hexKey string, rawKey []byte) ([]byte, error) {
+	switch {
+	case hexKey != "" && rawKey != nil:
+		return nil, errors.New("obsigil: set the mandate key as MandateKey (hex) or MandateKeyBytes, not both")
+	case hexKey != "":
+		key, err := keyFromHex(hexKey)
+		if err != nil {
+			return nil, err
+		}
+		if err := assertMandateKey(key); err != nil {
+			return nil, err
+		}
+		return key, nil
+	case rawKey != nil:
+		if err := assertMandateKey(rawKey); err != nil {
+			return nil, err
+		}
+		return rawKey, nil
+	default:
+		return nil, errors.New("obsigil: a mandate key is required")
+	}
+}
+
 // Mint seals a mandate (and an optional keyless manifest) into a token.
 func Mint(in MintInput) (string, error) {
-	if err := assertMandateKey(in.MandateKey); err != nil {
+	mandateKey, err := resolveMandateKey(in.MandateKey, in.MandateKeyBytes)
+	if err != nil {
 		return "", err
 	}
 	tid := in.Tid
@@ -73,7 +107,7 @@ func Mint(in MintInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sealed, err := seal(mandateOctets, in.MandateKey, alg)
+	sealed, err := seal(mandateOctets, mandateKey, alg)
 	if err != nil {
 		return "", err
 	}
