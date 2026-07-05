@@ -71,8 +71,8 @@ func isLowerHex(s string) bool {
 }
 
 // assertMandateKey rejects a key that cannot be a mandate key: wrong length,
-// or the public manifest key (the key material of the Algorithm registry,
-// spec §6.1). This is a configuration error, not
+// the public manifest key (the key material of the Algorithm registry,
+// spec §6.1), or an all-zero value. This is a configuration error, not
 // a token rejection — surfaced descriptively, not uniformly.
 func assertMandateKey(key []byte) error {
 	if len(key) != 64 {
@@ -80,6 +80,13 @@ func assertMandateKey(key []byte) error {
 	}
 	if bytes.Equal(key, ManifestKey) {
 		return errors.New("obsigil: mandate key must not be the public manifest key")
+	}
+	// An all-zero key is never a CSPRNG output and signals operator
+	// misconfiguration (a zeroed/placeholder secret); rejected for parity with
+	// the reference implementations.
+	var zero [64]byte
+	if bytes.Equal(key, zero[:]) {
+		return errors.New("obsigil: mandate key must not be all-zero")
 	}
 	return nil
 }

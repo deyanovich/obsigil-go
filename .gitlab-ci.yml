@@ -2,12 +2,13 @@
 # public mirrors are inert (no CI runs there).
 image: golang:1.26
 
-# Run on pushes to master and on merge requests (avoids duplicate
-# branch+MR pipelines).
+# Run on pushes to master and dev and on merge requests (avoids
+# duplicate branch+MR pipelines).
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "master"'
+    - if: '$CI_COMMIT_BRANCH == "dev"'
 
 stages:
   - check
@@ -19,8 +20,18 @@ fmt-vet:
     - test -z "$(gofmt -l .)" || { echo "gofmt needed on:"; gofmt -l .; exit 1; }
     - go vet ./...
 
+# The cross-language conformance vectors are cloned from the public
+# mirror at a pinned tag; OBSIGIL_REQUIRE_VECTORS turns a
+# missing-vectors skip into a hard failure so the cross-language gate
+# cannot silently go unrun.
 test:
   stage: test
+  variables:
+    OBSIGIL_VECTORS_TAG: v1.1.0
+    OBSIGIL_TEST_VECTORS: "$CI_PROJECT_DIR/.vectors"
+    OBSIGIL_REQUIRE_VECTORS: "1"
   script:
+    - git clone --depth 1 --branch "$OBSIGIL_VECTORS_TAG"
+      https://gitlab.com/obsigil/obsigil-test-vectors.git "$OBSIGIL_TEST_VECTORS"
     - go build ./...
     - go test ./...

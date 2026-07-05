@@ -95,8 +95,8 @@ func TestConformanceNegatives(t *testing.T) {
 	t.Logf("negatives exercised: %d (parse=%d verify=%d open-manifest=%d)",
 		total, counts["parse"], counts["verify"], counts["open-manifest"])
 	// Guard against a vacuous pass (e.g. a skipped/empty vector file): the
-	// suite ships 56 negatives at this revision and must iterate them all.
-	if total < 56 {
-		t.Fatalf("expected at least 56 negative vectors, exercised %d", total)
+	// suite ships 57 negatives at v1.1.0 and must iterate them all.
+	if total < 57 {
+		t.Fatalf("expected at least 57 negative vectors, exercised %d", total)
 	}
 }

@@ -96,3 +96,14 @@ func TestBothKeyFieldsSetIsError(t *testing.T) {
 		t.Fatal("setting both MandateKey and MandateKeyBytes must error")
 	}
 }
+
+func TestAllZeroKeyRejected(t *testing.T) {
+	// An all-zero key is rejected (bytes and hex) as a configuration error,
+	// for parity with the reference implementations.
+	if _, err := Mint(MintInput{Clauses: map[string]any{}, MandateKeyBytes: make([]byte, 64), Exp: 1}); err == nil {
+		t.Fatal("all-zero mandate key must be rejected")
+	}
+	if _, err := Mint(MintInput{Clauses: map[string]any{}, MandateKey: strings.Repeat("00", 64), Exp: 1}); err == nil {
+		t.Fatal("all-zero hex mandate key must be rejected")
+	}
+}

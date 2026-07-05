@@ -14,6 +14,20 @@ guidelines. Releases before v0.2.0 predate this changelog; see the
 ------------
 
 
+[v1.0.0] - 2026-07-05
+---------------------
+
+First stable release, implementing obsigil spec v1.0. No
+wire-format change from v0.2.0: existing tokens are unaffected.
+
+### Changed
+
+- An all-zero mandate key is now rejected as a descriptive
+  configuration error, for parity with the reference
+  implementation: all-zero is never a CSPRNG output and signals a
+  zeroed/placeholder secret.
+
+
 [v0.2.0] - 2026-07-01
 ---------------------
 

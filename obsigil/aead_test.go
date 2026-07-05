@@ -45,6 +45,11 @@ func decText(s, enc string) []byte {
 func readVectors(t *testing.T, name string) []map[string]any {
 	f, err := os.Open(filepath.Join(vectorsDir(), name))
 	if err != nil {
+		// Release prechecks and CI set OBSIGIL_REQUIRE_VECTORS so a
+		// missing vector checkout is a hard failure, never a silent skip.
+		if os.Getenv("OBSIGIL_REQUIRE_VECTORS") != "" {
+			t.Fatalf("obsigil-test-vectors required but not found: %v", err)
+		}
 		t.Skipf("obsigil-test-vectors not found: %v", err)
 	}
 	defer f.Close()
